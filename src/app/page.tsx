@@ -23,10 +23,17 @@ export default async function HomePage() {
             Konfigurasi Supabase Belum Diisi
           </h1>
           <p className="mt-2 text-sm text-slate-300">
-            Salin file <code className="text-amber-300">.env.example</code> menjadi{' '}
-            <code className="text-amber-300">.env.local</code>, lalu isi{' '}
-            <code className="text-amber-300">NEXT_PUBLIC_SUPABASE_URL</code> dan{' '}
-            <code className="text-amber-300">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>.
+            Deployment tidak otomatis membaca{' '}
+            <code className="text-amber-300">.env.local</code> dari komputer Anda.
+            Di Vercel, buka <strong>Project Settings → Environment Variables</strong>{' '}
+            dan tambahkan{' '}
+            <code className="text-amber-300">NEXT_PUBLIC_SUPABASE_URL</code> serta{' '}
+            <code className="text-amber-300">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{' '}
+            untuk environment yang digunakan, lalu deploy ulang. Isi juga{' '}
+            <code className="text-amber-300">ALLOWED_USER_EMAIL</code> dengan email
+            akun pemilik. Untuk pengembangan lokal, salin{' '}
+            <code className="text-amber-300">.env.example</code> menjadi{' '}
+            <code className="text-amber-300">.env.local</code>.
           </p>
         </div>
       </main>
