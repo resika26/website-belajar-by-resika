@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#090d16">
+    <title>Jadwal Hari Ini — Offline</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #090d16; color: #e2e8f0; }
+      body { margin: 0 auto; max-width: 680px; padding: 24px 16px 48px; }
+      header, article { background: #111827; border: 1px solid #293548; border-radius: 16px; padding: 16px; }
+      header { margin-bottom: 12px; }
+      h1 { font-size: 20px; margin: 0 0 6px; }
+      h2 { font-size: 14px; margin: 0; }
+      p { color: #94a3b8; font-size: 12px; line-height: 1.5; }
+      #blocks { display: grid; gap: 10px; }
+      article { display: grid; gap: 10px; }
+      .time { color: #7dd3fc; font-size: 11px; }
+      .actions { display: flex; gap: 8px; }
+      button { background: #1e293b; border: 1px solid #475569; border-radius: 8px; color: #e2e8f0; padding: 8px 10px; }
+      button:first-child { background: #0c4a6e; border-color: #0369a1; }
+      .done { color: #86efac; }
+      #message { color: #bae6fd; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Jadwal hari ini</h1>
+      <p>Mode offline. Perubahan checklist disimpan di perangkat dan akan disinkronkan saat online.</p>
+      <p id="message" role="status"></p>
+    </header>
+    <main id="blocks"></main>
+    <script>
+      (function () {
+        var date = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
+        }).format(new Date());
+        var cacheKey = 'utbk_today_cache_' + date;
+        var queueKey = 'utbk_offline_actions_v1';
+        var root = document.getElementById('blocks');
+        var message = document.getElementById('message');
+        var state;
+        try {
+          state = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+        } catch (error) {
+          message.textContent = 'Cache jadwal tidak dapat dibaca.';
+          return;
+        }
+        if (!state || !Array.isArray(state.blocks)) {
+          root.textContent = 'Jadwal belum tersimpan. Buka aplikasi saat online terlebih dahulu.';
+          return;
+        }
+        function save() {
+          localStorage.setItem(cacheKey, JSON.stringify(state));
+        }
+        function enqueue(block, status) {
+          var queue = [];
+          try {
+            queue = JSON.parse(localStorage.getItem(queueKey) || '[]');
+          } catch (error) {
+            message.textContent = 'Antrean offline tidak dapat dibaca; perubahan tidak disimpan.';
+            return;
+          }
+          queue = queue.filter(function (item) { return item.blockId !== block.id; });
+          queue.push({
+            id: block.id + '_' + Date.now(),
+            blockId: block.id,
+            date: date,
+            action: 'set_status',
+            status: status,
+            queuedAt: new Date().toISOString()
+          });
+          try {
+            localStorage.setItem(queueKey, JSON.stringify(queue));
+            block.status = status;
+            block.completed_at = status === 'done' ? new Date().toISOString() : null;
+            save();
+          } catch (error) {
+            message.textContent = 'Penyimpanan perangkat penuh; checklist tidak dapat disimpan.';
+            return;
+          }
+          render();
+          message.textContent = 'Checklist tersimpan di perangkat.';
+        }
+        function render() {
+          root.replaceChildren();
+          state.blocks.filter(function (block) { return block.category !== 'tidur'; })
+            .forEach(function (block) {
+              var card = document.createElement('article');
+              var time = document.createElement('span');
+              time.className = 'time';
+              time.textContent = block.start_time.slice(0, 5) + '–' + block.end_time.slice(0, 5);
+              var title = document.createElement('h2');
+              title.textContent = block.title;
+              var status = document.createElement('span');
+              status.className = block.status === 'done' ? 'done' : '';
+              status.textContent = block.status === 'done' ? 'Sudah dikerjakan' : block.status;
+              card.append(time, title, status);
+              if (block.status !== 'done') {
+                var actions = document.createElement('div');
+                actions.className = 'actions';
+                var done = document.createElement('button');
+                done.type = 'button';
+                done.textContent = 'Sudah dikerjakan';
+                done.addEventListener('click', function () { enqueue(block, 'done'); });
+                var skip = document.createElement('button');
+                skip.type = 'button';
+                skip.textContent = 'Lewati';
+                skip.addEventListener('click', function () { enqueue(block, 'skipped'); });
+                actions.append(done, skip);
+                card.append(actions);
+              }
+              root.append(card);
+            });
+        }
+        async function sync() {
+          var queue;
+          try {
+            queue = JSON.parse(localStorage.getItem(queueKey) || '[]');
+          } catch (error) {
+            message.textContent = 'Antrean offline tidak dapat dibaca; sinkronisasi dihentikan.';
+            return;
+          }
+          if (!queue.length || !navigator.onLine) return;
+          try {
+            var response = await fetch('/api/schedule/today', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'sync_offline', items: queue })
+            });
+            if (!response.ok) return;
+            var result = await response.json();
+            var processed = new Set(result.processedIds || []);
+            localStorage.setItem(queueKey, JSON.stringify(queue.filter(function (item) {
+              return !processed.has(item.id);
+            })));
+            if (processed.size) message.textContent = 'Checklist offline berhasil disinkronkan.';
+          } catch (error) {
+            message.textContent = 'Sinkronisasi gagal; perubahan tetap tersimpan di perangkat.';
+          }
+        }
+        render();
+        window.addEventListener('online', sync);
+        void sync();
+      })();
+    </script>
+  </body>
+</html>
